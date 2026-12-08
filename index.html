@@ -1,0 +1,48 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Letterboxd Tag Analyzer</title>
+<meta name="claude:search" content="An interactive chart of a personal film diary, plotting when each film was watched against when it was released. Filter by tag, see median film age and tag share per year, and tap dots for titles. A movie log explorer.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#14181c;--ink:#fff;--mute:#99aabb;--dot:#667788;--hi:#00e054;--line:#2c3440;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);color-scheme:dark;background:#14181c}
+input[type=file]{margin-top:10px;max-width:100%;font:inherit;color:var(--mute);padding:14px;border:2px dashed #456;border-radius:8px;box-sizing:border-box}
+input::file-selector-button{font:inherit;font-weight:700;background:#00ac1c;color:#fff;border:0;border-radius:4px;padding:9px 18px;margin-right:12px;cursor:pointer}
+input::file-selector-button:hover{background:#009d1a}input:focus-visible{outline:2px solid #40bcf4}a{color:#40bcf4}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Bricolage Grotesque",system-ui,sans-serif}
+main{max-width:960px;margin:auto;padding:24px 16px}h1{font-size:clamp(2rem,7vw,3.5rem);line-height:1;margin:0 0 8px}h2{margin:32px 0 8px;font-size:1.25rem}p{color:var(--mute);margin:4px 0}
+#chips{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0}button,select{font:inherit;font-size:.875rem;background:none;color:var(--ink);border:1px solid var(--line);border-radius:99px;padding:3px 11px;cursor:pointer}
+select{background:var(--bg)}button[aria-pressed=true]{background:var(--hi);border-color:var(--hi);color:var(--bg)}
+svg{width:100%;display:block}text{fill:var(--mute);font-size:12px}#info{min-height:3em;color:var(--ink)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{padding:6px 4px;text-align:right;border-bottom:1px solid var(--line)}td:first-child,th:first-child{text-align:left}.scroll{overflow-x:auto}
+</style>
+<main><h1><span style="color:#ff8000">Letterboxd</span> <span style="color:#00e054">Tag</span> <span style="color:#40bcf4">Analyzer</span></h1>
+<h2>How to get your diary.csv</h2><ol><li>Sign in to Letterboxd.</li><li>Open <a href="https://letterboxd.com/user/exportdata/" target="_blank" rel="noopener" style="overflow-wrap:anywhere">https://letterboxd.com/user/exportdata/</a> and download your data. It arrives as a ZIP file.</li><li>Unzip it. On a computer, double-click or extract it; on a phone, open it in your files app.</li><li>Choose the file named diary.csv below.</li></ol><p><label>Choose your diary.csv. It stays in your browser.<br><input type="file" id="file" accept=".csv"></label></p><p id="err" role="alert"></p><div id="app" hidden><p>Each dot is a diary entry. Left to right is when you watched it; lower down means an older film.</p><div id="chips"></div><p id="sum" aria-live="polite"></p><svg id="plot" viewBox="0 0 700 460" role="img" aria-label="Watch date against release year"></svg><p id="info">Tap or hover a dot to see the film.</p>
+<h2>Year by year</h2><div class="scroll"><table id="tab"></table></div></div><footer style="margin-top:40px;font-size:.8rem;color:var(--mute)">Not affiliated with or endorsed by Letterboxd. © 2026 Adam Hudacek</footer></main>
+<script>let D=[];
+const $=i=>document.getElementById(i);let T={};
+let tags,sel='',a,b,lo,hi;
+const time=s=>Date.parse(s),dummy=0;
+const X=t=>40+(t-a)/(b-a||1)*650,Y=y=>10+(hi-y)/(hi-lo||1)*420;
+const med=v=>{v.sort((p,q)=>p-q);const n=v.length;return n?(v[(n-1)>>1]+v[n>>1])/2:null};
+const age=d=>+d[0].slice(0,4)-d[2],avg=v=>{const r=v.filter(d=>d[3]!=null);return r.length?(r.reduce((s,d)=>s+d[3],0)/r.length).toFixed(2):'–'};
+function draw(){
+const on=d=>!sel||(sel=='*rw'?d[5]:d[4].includes(sel)),m=D.filter(on);
+let s='';for(let y=Math.ceil(lo/20)*20;y<=hi;y+=20)s+=`<line x1="40" x2="690" y1="${Y(y)}" y2="${Y(y)}" stroke="var(--line)"/><text x="0" y="${Y(y)+4}">${y}</text>`;
+var y0=new Date(a).getUTCFullYear(),y1=new Date(b).getUTCFullYear();for(let y=y0+1;y<=y1;y++)s+=`<text x="${X(time(y+'-01-01'))}" y="452" text-anchor="middle">${y}</text>`;
+D.map((d,i)=>[d,i]).sort((p,q)=>on(p[0])-on(q[0])).forEach(([d,i])=>{const h=sel&&on(d);s+=`<circle data-i="${i}" cx="${X(time(d[0]))}" cy="${Y(d[2])}" r="${h?3.5:2.5}" fill="var(--${h?'hi':'dot'})" opacity="${sel&&!h?.2:.85}"/>`});
+$('plot').innerHTML=s;
+$('sum').textContent=`${m.length} entries, average rating ${avg(m)}, median age ${med(m.map(age))??'–'} years`;
+let r='<tr><th>Year</th><th>Entries</th><th>Share of year</th><th>Median age</th><th>Average rating</th></tr>';
+for(let y=y0;y<=y1;y++){const all=D.filter(d=>d[0].startsWith(y));if(!all.length)continue;const v=all.filter(on),p=Math.round(v.length/all.length*100);r+=`<tr><td>${y}</td><td>${v.length}</td><td>${p}% <svg style="width:60px;height:8px;display:inline"><rect width="${p*.6}" height="8" fill="var(--hi)"/></svg></td><td>${med(v.map(age))??'–'}</td><td>${avg(v)}</td></tr>`}
+$('tab').innerHTML=r}
+function chips(){const c=$('chips');c.innerHTML='';
+[['','Everything'],['*rw','Rewatches'],...tags.slice(0,14).map(t=>[t,t])].forEach(([v,l])=>{const e=document.createElement('button');e.textContent=l;e.setAttribute('aria-pressed',sel==v);e.onclick=()=>{sel=v;chips();draw()};c.append(e)});
+const m=document.createElement('select');m.setAttribute('aria-label','More tags');m.add(new Option('More tags',''));tags.slice(14).forEach(t=>m.add(new Option(`${t} (${T[t]})`,t,false,t==sel)));m.onchange=()=>{sel=m.value;chips();draw()};c.append(m)}
+const show=e=>{const d=D[e.target.dataset.i];if(d)$('info').textContent=`${d[1]} (${d[2]}), watched ${d[0]}, ${d[3]==null?'unrated':d[3]+' stars'}${d[4].length?'. Tags: '+d[4].join(', '):''}`};
+$('plot').onpointerover=show;$('plot').onclick=show;
+function csv(t){const R=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c!='"')f+=c;else if(t[i+1]=='"'){f+='"';i++}else q=false}else if(c=='"')q=true;else if(c==','){row.push(f);f=''}else if(c=='\n'){row.push(f.replace(/\r$/,''));R.push(row);row=[];f=''}else f+=c}if(f||row.length){row.push(f);R.push(row)}return R}
+$('file').onchange=async e=>{const file=e.target.files[0];if(!file)return;const [h,...R]=csv((await file.text()).replace(/^\ufeff/,''));const k=n=>h.indexOf(n);
+if(['Name','Year','Watched Date'].some(n=>k(n)<0)){$('err').textContent='That file is not a Letterboxd diary. Choose diary.csv from your export.';return}
+D=R.map(x=>[x[k('Watched Date')],x[k('Name')],+x[k('Year')],x[k('Rating')]?+x[k('Rating')]:null,x[k('Tags')]?x[k('Tags')].split(', '):[],+(x[k('Rewatch')]=='Yes')]).filter(d=>d[0]&&d[2]);
+if(!D.length){$('err').textContent='No dated entries found in that file.';return}
+T=Object.create(null);D.forEach(d=>d[4].forEach(t=>T[t]=(T[t]||0)+1));tags=Object.keys(T).sort((p,q)=>T[q]-T[p]);
+a=D.reduce((m,d)=>Math.min(m,time(d[0])),Infinity);b=D.reduce((m,d)=>Math.max(m,time(d[0])),-Infinity);lo=Math.min(...D.map(d=>d[2]));hi=Math.max(...D.map(d=>d[2]));
+sel='';$('err').textContent='';$('app').hidden=false;chips();draw()};</script>
